@@ -10,6 +10,9 @@ const config: { [key: string]: Knex.Config } = {
     useNullAsDefault: true,
     migrations: {
       directory: path.join(__dirname, './db/migrations')
+    },
+    seeds: {
+      directory: path.join(__dirname, '../seeds')
     }
   }
 };

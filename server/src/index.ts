@@ -1,8 +1,12 @@
 import express from 'express';
 import cors from 'cors';
+import http from 'http';
 import './db/db';
-import { User } from './db/models/User';
+import { User } from './models/User';
+import { Player } from './models/Player';
+import { Stat } from './models/Stat';
 import { hashPassword, comparePassword, generateToken } from './auth';
+import { createWebSocketServer } from './websocket';
 
 const app = express();
 const port = 3000;
@@ -24,7 +28,21 @@ app.post('/api/register', async (req, res) => {
     }
 
     const password_hash = await hashPassword(password);
-    const newUser = await User.query().insert({ username, password_hash });
+
+    const newUser = await User.transaction(async (trx) => {
+      const user = await User.query(trx).insert({ username, password_hash });
+      const player = await user.$relatedQuery('player', trx).insert({});
+
+      const allStats = await Stat.query(trx);
+      for (const stat of allStats) {
+        await player.$relatedQuery('stats', trx).insert({
+          stat_id: stat.id,
+          value: 10
+        });
+      }
+
+      return user;
+    });
 
     const token = generateToken(newUser);
     res.status(201).json({ token });
@@ -69,6 +87,10 @@ app.get('/api/hello', (req, res) => {
   res.json({ message: 'Hello from the backend!' });
 });
 
-app.listen(port, () => {
+const server = http.createServer(app);
+
+createWebSocketServer(server);
+
+server.listen(port, () => {
   console.log(`Server is listening on port ${port}`);
 });

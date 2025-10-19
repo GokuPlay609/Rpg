@@ -14,9 +14,11 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
+const http_1 = __importDefault(require("http"));
 require("./db/db");
 const User_1 = require("./db/models/User");
 const auth_1 = require("./auth");
+const websocket_1 = require("./websocket");
 const app = (0, express_1.default)();
 const port = 3000;
 app.use((0, cors_1.default)());
@@ -32,7 +34,11 @@ app.post('/api/register', (req, res) => __awaiter(void 0, void 0, void 0, functi
             return res.status(409).json({ message: 'Username already exists' });
         }
         const password_hash = yield (0, auth_1.hashPassword)(password);
-        const newUser = yield User_1.User.query().insert({ username, password_hash });
+        const newUser = yield User_1.User.transaction((trx) => __awaiter(void 0, void 0, void 0, function* () {
+            const user = yield User_1.User.query(trx).insert({ username, password_hash });
+            yield user.$relatedQuery('player', trx).insert({});
+            return user;
+        }));
         const token = (0, auth_1.generateToken)(newUser);
         res.status(201).json({ token });
     }
@@ -69,6 +75,8 @@ app.get('/', (req, res) => {
 app.get('/api/hello', (req, res) => {
     res.json({ message: 'Hello from the backend!' });
 });
-app.listen(port, () => {
+const server = http_1.default.createServer(app);
+(0, websocket_1.createWebSocketServer)(server);
+server.listen(port, () => {
     console.log(`Server is listening on port ${port}`);
 });
